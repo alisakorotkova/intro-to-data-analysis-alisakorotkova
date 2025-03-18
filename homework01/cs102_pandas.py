@@ -3,16 +3,20 @@ import re
 from typing import Tuple
 
 
-# Задача 1
+# Задача 1 - V
 def filter_fsuir_students(data: pd.DataFrame) -> Tuple[int, int, pd.DataFrame]:
     """
     Создает подвыборку студентов факультета систем управления и робототехники (ФСУиР).
     Возвращает количество таких студентов, количество уникальных групп и отфильтрованный датасет.
     """
-    pass
+    
+    fsuir_data = data[data['факультет'] == 'факультет систем управления и робототехники']
+    num_students = fsuir_data.shape[0]
+    num_groups = fsuir_data['группа'].nunique()
+    return num_students, num_groups, fsuir_data
 
 
-# Задача 2
+# Задача 2 - V
 def find_homonymous_students(df: pd.DataFrame) -> Tuple[bool, int, pd.Series, str]:
     """
     Проверяет наличие однофамильцев на ФСУиР, их количество, распределение по курсам
@@ -23,15 +27,38 @@ def find_homonymous_students(df: pd.DataFrame) -> Tuple[bool, int, pd.Series, st
      - серию с числом однофамильцев по курсам
      - группу с максимальным числом однофамильцев
     """
-    pass
+    surnames = df['фио'].str.split().str[0]
+    homonyms = surnames[surnames.duplicated(keep=False)]
+    
+    if homonyms.empty:
+        return False, 0, pd.Series(), ""
+    
+    
+    total_homonyms = homonyms.count()
+    
+    homonyms_per_course = df.loc[homonyms.index].groupby('курс')['фио'].apply(
+        lambda x: x.str.split().str[0].duplicated(keep=False).sum()
+    )
+    
+    max_homonym_group = df.loc[homonyms.index].groupby('группа').size().idxmax()
+    
+    return True, total_homonyms, homonyms_per_course, max_homonym_group
+
     
 
-# Задача 3
+# Задача 3 - V
 def gender_identification(patronym: str) -> str:
     """
     Определяет пол по отчеству. Возвращает пол: female/male/unknown.
     """
-    pass
+    if pd.isna(patronym):
+        return 'unknown'
+    if patronym.endswith(('ович', 'евич', 'ич')):
+        return 'male'
+    elif patronym.endswith(('овна', 'евна', 'ична', 'инична')):
+        return 'female'
+    else:
+        return 'unknown'
 
 
 def analyze_patronyms(df: pd.DataFrame) -> Tuple[int, pd.Series]:
@@ -41,28 +68,49 @@ def analyze_patronyms(df: pd.DataFrame) -> Tuple[int, pd.Series]:
      - количество студентов без отчества
      - серию с распределением студентов по полу 
     """
-    pass
+    df = df.copy()
+    
+    df['patronim'] = df['фио'].str.split().str[2]
+    df['gender'] = df['patronim'].apply(gender_identification)
+    
+    students_without_patronym = df['patronim'].isna().sum()
+    
+    gender_counts = df['gender'].value_counts()
+    
+    return students_without_patronym, gender_counts
+    
 
 
-# Задача 4
+# Задача 4 - V
 def faculty_statistics(data: pd.DataFrame) -> Tuple[pd.DataFrame, Tuple[str, int], Tuple[str, int]]:
     """
     Подсчитывает количество студентов на каждом факультете,
     а также определяет факультеты с максимальным и минимальным числом студентов.
     """
-    pass
+    faculty_counts = data['факультет'].value_counts()
+    
+    max_faculty = (faculty_counts.idxmax(), int(faculty_counts.max()))
+    min_faculty = (faculty_counts.idxmin(), int(faculty_counts.min()))
+    
+    return faculty_counts, max_faculty, min_faculty
 
 
-# Задача 5
+# Задача 5 - V
 def course_statistics(data: pd.DataFrame) -> Tuple[pd.Series, pd.Series]:
     """
     Вычисляет среднее и медианное число студентов на каждом курсе.
     Возвращает две серии с результатами: сначала средние, потом медиана.
     """
-    pass
+    
+    students_per_course_faculty = data.groupby(['курс', 'факультет']).size()
+    
+    mean_students = students_per_course_faculty.groupby('курс').mean()
+    median_students = students_per_course_faculty.groupby('курс').median()
+    
+    return mean_students, median_students
 
 
-# Задача 6
+# Задача 6 - V
 def most_popular_name(data: pd.DataFrame) -> Tuple[str, str, str, int, float]:
     """
     Определяет самое популярное имя, группу с наибольшим количеством студентов с этим именем,
@@ -73,7 +121,19 @@ def most_popular_name(data: pd.DataFrame) -> Tuple[str, str, str, int, float]:
      3. факультет
      4. доля
     """
-    pass
+    names = data['фио'].str.split().str[1]
+    
+    popular_name = names.mode()[0]
+    name_data = data[names == popular_name]
+    
+    name_group = name_data['группа'].value_counts().idxmax()
+    group_data = name_data[name_data['группа'] == name_group]
+    faculty = group_data['факультет'].mode()[0]
+    course = group_data['курс'].mode()[0]
+    
+    name_ratio = round(name_data.shape[0] / data.shape[0], 2)
+    
+    return popular_name, name_group, faculty, course, name_ratio
 
 
 # Задача 7
@@ -81,7 +141,16 @@ def find_students_with_name_starting_P(data: pd.DataFrame) -> pd.DataFrame:
     """
     Находит студентов, чье имя встречается ровно один раз и начинается на "П". Выводит их ФИО, факультет и курс.
     """
-    pass
+    names = data['фио'].str.split().str[1]
+    
+    names_starting_with_P = names[names.str.startswith('П')]
+    
+    unique_names = names_starting_with_P.value_counts()
+    unique_names = unique_names[unique_names == 1].index
+    
+    result = data[names.isin(unique_names)][['фио', 'факультет', 'курс']]
+    
+    return result
 
 
 # Задача 8
@@ -91,7 +160,28 @@ def highest_avg_grade_faculty(data: pd.DataFrame) -> Tuple[str, str, int]:
     Определяет пол, средний балл котого выше.
     Сначала возвращает факультет, затем пол, затем балл.
     """
-    pass
+
+    third_course = data[data['курс'] == '3-й']
+    if third_course.empty:
+        return "", "", 0
+    
+    faculty_avg = third_course.groupby('факультет')['средний_балл'].mean()
+    if faculty_avg.empty:
+        return "", "", 0
+    
+    best_faculty = faculty_avg.idxmax()
+    
+    best_faculty_data = third_course[third_course['факультет'] == best_faculty].copy()
+    best_faculty_data.loc[:, 'gender'] = best_faculty_data['фио'].str.split().str[2].apply(gender_identification)
+
+    gender_avg = best_faculty_data.groupby('gender')['средний_балл'].mean()
+    if gender_avg.empty:
+        return best_faculty, "", 0
+    
+    best_gender = gender_avg.idxmax()
+    best_grade = round(gender_avg.max())
+    
+    return best_faculty, best_gender, best_grade
 
 
 # Задача 9
@@ -100,7 +190,21 @@ def find_consecutive_students(data: pd.DataFrame) -> pd.DataFrame:
     Находит первых 5 студентов, которым номера были присвоены подряд.
     Выводит их ФИО, факультет, курс и номер группы.
     """
-    pass
+    data_sorted = data.sort_values('ису')
+    
+    diff = data_sorted['ису'].diff().fillna(1)
+    start_of_sequence = (diff != 1).cumsum()
+    
+    grouped = data_sorted.groupby(start_of_sequence)
+    
+    result = pd.DataFrame()
+    for _, group in grouped:
+        if len(group) >= 5:
+            if (group['ису'].diff().iloc[1:] == 1).all():
+                result = group.iloc[:5, :]
+                break
+    
+    return result[['фио', 'факультет', 'курс', 'группа', 'ису']]
 
 
 if __name__ == "__main__":
